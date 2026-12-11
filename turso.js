@@ -30,6 +30,43 @@ async function init() {
   `);
   await client.execute(`CREATE INDEX IF NOT EXISTS idx_pageviews_day ON pageviews(day)`);
   await client.execute(`CREATE INDEX IF NOT EXISTS idx_pageviews_path_day ON pageviews(path, day)`);
+  await client.execute(`
+    CREATE TABLE IF NOT EXISTS game_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      event TEXT NOT NULL,
+      day TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )
+  `);
+  await client.execute(`CREATE INDEX IF NOT EXISTS idx_game_events_event_day ON game_events(event, day)`);
+}
+
+// Anonymous Lost Harbor play counter: event name + day only. No IDs, no IPs stored.
+const GAME_EVENTS = new Set([
+  "game_start", "tutorial_done", "chapter_1", "chapter_2", "chapter_3",
+  "chapter_4", "chapter_5", "chapter_6", "lighthouse_lit", "bell_rung",
+  "island_25", "island_50", "island_75", "island_100"
+]);
+
+function trackGameEvent(event) {
+  if (!client || !GAME_EVENTS.has(event)) return;
+  const day = new Date().toISOString().slice(0, 10);
+  client.execute({
+    sql: "INSERT INTO game_events (event, day) VALUES (?, ?)",
+    args: [event, day]
+  }).catch(() => {});
+}
+
+async function getGameStats() {
+  if (!client) return null;
+  const totals = await client.execute(`
+    SELECT event, COUNT(*) AS count FROM game_events GROUP BY event ORDER BY count DESC
+  `);
+  const byDay = await client.execute(`
+    SELECT day, COUNT(*) AS plays FROM game_events
+    WHERE event = 'game_start' GROUP BY day ORDER BY day DESC LIMIT 30
+  `);
+  return { totals: totals.rows, plays_by_day: byDay.rows };
 }
 
 // Fire-and-forget: never block a request on analytics.
@@ -63,4 +100,4 @@ async function getTraffic() {
   };
 }
 
-module.exports = { enabled, init, trackPageview, getTraffic };
+module.exports = { enabled, init, trackPageview, getTraffic, trackGameEvent, getGameStats };

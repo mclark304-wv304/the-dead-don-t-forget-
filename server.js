@@ -261,6 +261,25 @@ function requireEntitlement(entitlement) {
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 app.use(express.static(path.join(__dirname, "public")));
+
+// ── Lost Harbor anonymous play counter (event name + day only; no IDs/IPs) ──
+app.post("/lost-harbor-count", express.json(), (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  const event = (req.body && req.body.event) || "";
+  turso.trackGameEvent(event);
+  res.json({ ok: true });
+});
+app.options("/lost-harbor-count", (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  res.set("Access-Control-Allow-Methods", "POST, OPTIONS");
+  res.set("Access-Control-Allow-Headers", "Content-Type");
+  res.sendStatus(204);
+});
+app.get("/lost-harbor-stats", async (req, res) => {
+  res.set("Access-Control-Allow-Origin", "*");
+  const stats = await turso.getGameStats();
+  res.json(stats || { totals: [], plays_by_day: [] });
+});
 app.use(cookieParser());
 // Every template knows whether the visitor holds any entitlement —
 // the nav uses it to show the Profile link only to supporters.
